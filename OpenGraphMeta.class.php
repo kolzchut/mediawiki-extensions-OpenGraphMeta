@@ -10,6 +10,10 @@
  * @link https://www.mediawiki.org/wiki/Extension:OpenGraphMeta Documentation
  */
 
+use MediaWiki\Html\Html;
+use MediaWiki\MediaWikiServices;
+use MediaWiki\Title\Title;
+
 class OpenGraphMeta {
 	/**
 	 * @param Parser $parser
@@ -66,8 +70,11 @@ class OpenGraphMeta {
 		$setMainImage = $parserOutput->getExtensionData( 'setmainimage' );
 		$setMainTitle = $parserOutput->getExtensionData( 'setmaintitle' );
 
+		$services = MediaWikiServices::getInstance();
+		$urlUtils = $services->getUrlUtils();
+
 		if ( $setMainImage !== null ) {
-			$mainImage = wfFindFile( Title::newFromText( $setMainImage, NS_FILE ) );
+			$mainImage = $services->getRepoGroup()->findFile( Title::newFromText( $setMainImage, NS_FILE ) );
 		} else {
 			$mainImage = false;
 		}
@@ -75,15 +82,16 @@ class OpenGraphMeta {
 		$wgXhtmlNamespaces['og'] = 'http://opengraphprotocol.org/schema/';
 		$title = $out->getTitle();
 		$isMainpage = $title->isMainPage();
+		$siteName = $out->msg( 'opengraphmeta-site-name' );
 
 		$meta = [];
 
 		if ( $isMainpage ) {
 			$meta['og:type'] = 'website';
-			$meta['og:title'] = $wgSitename;
+			$meta['og:title'] = $siteName;
 		} else {
 			$meta['og:type'] = 'article';
-			$meta['og:site_name'] = $wgSitename;
+			$meta['og:site_name'] = $siteName;
 			// Try to choose the most appropriate title for showing in news feeds.
 			if (
 				( defined( 'NS_BLOG_ARTICLE' ) && $title->getNamespace() == NS_BLOG_ARTICLE ) ||
@@ -107,7 +115,7 @@ class OpenGraphMeta {
 				// - thumbnail previews look best at 1200px x 630px
 				// @see https://developers.facebook.com/docs/sharing/best-practices/
 				// @see https://phabricator.wikimedia.org/T193986
-				$meta['og:image'] = wfExpandUrl( $mainImage->createThumb( 1200, 630 ) );
+				$meta['og:image'] = $urlUtils->expand( $mainImage->createThumb( 1200, 630 ) );
 			} else {
 				// In some edge-cases we won't have defined an object but rather a full URL.
 				$meta['og:image'] = $mainImage;
@@ -115,13 +123,16 @@ class OpenGraphMeta {
 		} elseif ( isset( $egFacebookDefaultImage ) && !is_null( $egFacebookDefaultImage ) ) {
 			$meta["og:image"] = wfExpandUrl( $egFacebookDefaultImage );
 		} elseif ( $isMainpage ) {
-			$meta['og:image'] = wfExpandUrl( $wgLogo );
+			$meta['og:image'] = $urlUtils->expand( $wgLogo );
 		}
-		$description = $parserOutput->getProperty( 'description' );
-		if ( $description !== false ) { // set by Description2 extension, install it if you want proper og:description support
+
+		$description = $parserOutput->getPageProperty( 'description' );
+		if ( $description !== null ) { // set by Description2 extension, install it if you want proper og:description support
 			$meta['og:description'] = $description;
 		}
+
 		$meta['og:url'] = $title->getFullURL();
+
 		if ( $egFacebookAppId ) {
 			// fb:app_id needs a prefix property declaring the namespace, so just add it directly
 			$out->addHeadItem(
@@ -133,6 +144,7 @@ class OpenGraphMeta {
 				] ) . "\n"
 			);
 		}
+
 		if ( $egFacebookAdmins ) {
 			$meta['fb:admins'] = $egFacebookAdmins;
 		}
@@ -143,7 +155,7 @@ class OpenGraphMeta {
 			unset( $meta['og:image'] );
 		}
 
-		Hooks::run( 'OpenGraphMetaHeaders', [ &$meta, $title ] );
+		$services->getHookContainer()->run( 'OpenGraphMetaHeaders', [ &$meta, $title, $out, $parserOutput ] );
 
 		foreach ( $meta as $property => $value ) {
 			if ( $value ) {
