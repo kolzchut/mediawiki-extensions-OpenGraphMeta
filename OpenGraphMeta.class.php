@@ -12,7 +12,9 @@
 
 use MediaWiki\Html\Html;
 use MediaWiki\MediaWikiServices;
+use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Title\Title;
+use PageImages\PageImages;
 
 class OpenGraphMeta {
 	/**
@@ -58,6 +60,22 @@ class OpenGraphMeta {
 		$parserOutput->setExtensionData( 'setmaintitle', $mainTitle );
 
 		return '';
+	}
+
+	/**
+	 * Whether PageImages will add an og:image of its own for this page. It does
+	 * that when its OpenGraph option is on and the page has a page image.
+	 *
+	 * @param OutputPage $out
+	 * @return bool
+	 */
+	private static function pageImagesWillSetImage( OutputPage $out ) {
+		if ( !ExtensionRegistry::getInstance()->isLoaded( 'PageImages' ) ||
+			!$out->getConfig()->get( 'PageImagesOpenGraph' )
+		) {
+			return false;
+		}
+		return PageImages::getPageImage( $out->getTitle() ) !== false;
 	}
 
 	/**
@@ -121,7 +139,13 @@ class OpenGraphMeta {
 				$meta['og:image'] = $mainImage;
 			}
 		} elseif ( isset( $egFacebookDefaultImage ) ) {
-			$meta['og:image'] = $urlUtils->expand( $egFacebookDefaultImage );
+			// PageImages adds its own og:image later, in BeforePageDisplay. A
+			// fallback emitted here would come first, and crawlers that take the
+			// first og:image (Facebook, WhatsApp) would share the generic logo
+			// instead of the article's image.
+			if ( !self::pageImagesWillSetImage( $out ) ) {
+				$meta['og:image'] = $urlUtils->expand( $egFacebookDefaultImage );
+			}
 		} elseif ( $isMainpage ) {
 			$meta['og:image'] = $urlUtils->expand( $wgLogo );
 		}
