@@ -121,7 +121,7 @@ class OpenGraphMeta {
 				$meta['og:image'] = $mainImage;
 			}
 		} elseif ( isset( $egFacebookDefaultImage ) ) {
-			$meta["og:image"] = wfExpandUrl( $egFacebookDefaultImage );
+			$meta['og:image'] = $urlUtils->expand( $egFacebookDefaultImage );
 		} elseif ( $isMainpage ) {
 			$meta['og:image'] = $urlUtils->expand( $wgLogo );
 		}
